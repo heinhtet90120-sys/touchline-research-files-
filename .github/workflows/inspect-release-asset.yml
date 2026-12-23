@@ -14,45 +14,37 @@ permissions:
 jobs:
   inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
-      - name: Download and inventory release ZIP (static only)
+      - name: Download and extract Unreal IoStore assets (static only)
         shell: bash
         run: |
           python - <<'PY'
-          import urllib.request, zipfile, os, re, hashlib
+          import urllib.request, zipfile, os, hashlib
           url = "https://github.com/heinhtet90120-sys/touchline-research-files-/releases/download/Assets/311010101.zip"
           out = "311010101.zip"
           req = urllib.request.Request(url, headers={"User-Agent":"GitHub-Actions-Archive-Inspector"})
           h = hashlib.sha256()
-          with urllib.request.urlopen(req, timeout=180) as r, open(out, "wb") as f:
+          with urllib.request.urlopen(req, timeout=240) as r, open(out, "wb") as f:
               while True:
                   b = r.read(1024 * 1024)
                   if not b: break
                   f.write(b); h.update(b)
           print("ZIP_BYTES", os.path.getsize(out))
           print("ZIP_SHA256", h.hexdigest())
-          os.makedirs("inspection", exist_ok=True)
-          patterns = re.compile(r"(protected_runtime|protected_overlay|iml_market|iml_growth|iml_rollover|iml_training|chaquopy|myleague|master.?league)", re.I)
+          os.makedirs("inspection/extracted", exist_ok=True)
           with zipfile.ZipFile(out) as z:
               infos = z.infolist()
               with open("inspection/inventory.tsv", "w", encoding="utf-8") as f:
-                  f.write("path\tuncompressed_bytes\tcompressed_bytes\n")
+                  f.write("path\\tuncompressed_bytes\\tcompressed_bytes\\n")
                   for i in infos:
-                      f.write(f"{i.filename}\t{i.file_size}\t{i.compress_size}\n")
-              selected = []
-              for i in infos:
-                  if i.is_dir(): continue
-                  base = os.path.basename(i.filename)
-                  if patterns.search(i.filename) or base.lower().endswith((".pyc", ".imy")):
-                      selected.append(i)
-              print("ZIP_ENTRIES", len(infos), "SELECTED", len(selected))
-              os.makedirs("inspection/selected", exist_ok=True)
+                      f.write(f"{i.filename}\\t{i.file_size}\\t{i.compress_size}\\n")
+              selected = [i for i in infos if not i.is_dir() and i.filename.lower().endswith((".ucas", ".utoc", ".pak", ".dat"))]
+              print("ZIP_ENTRIES", len(infos), "IOSTORE_FILES", len(selected))
               for i in selected:
-                  # Avoid path traversal; preserve safe relative paths.
-                  p = os.path.normpath(i.filename).replace("\\", "/")
+                  p = os.path.normpath(i.filename).replace("\\\\", "/")
                   if p.startswith("../") or p.startswith("/") or "/../" in p: continue
-                  dst = os.path.join("inspection/selected", p)
+                  dst = os.path.join("inspection/extracted", p)
                   os.makedirs(os.path.dirname(dst), exist_ok=True)
                   with z.open(i) as src, open(dst, "wb") as dstf:
                       while True:
@@ -61,10 +53,10 @@ jobs:
                           dstf.write(b)
                   print("EXTRACTED", p, i.file_size)
           PY
-      - name: Upload inventory and candidate binaries
+      - name: Upload complete IoStore assets for analysis
         uses: actions/upload-artifact@v4
         with:
-          name: master-league-release-inspection
+          name: master-league-iostore-assets
           path: inspection/
           if-no-files-found: error
           retention-days: 7
