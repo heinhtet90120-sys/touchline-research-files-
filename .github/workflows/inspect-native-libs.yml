@@ -1,0 +1,54 @@
+name: Inspect Master League native libraries
+
+on:
+  push:
+    branches:
+      - inspect-release-asset
+    paths:
+      - .github/workflows/inspect-native-libs.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Download published native libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p work report
+          cd work
+          curl -L --fail --retry 3 'https://github.com/heinhtet90120-sys/touchline-research-files-/releases/download/Assets/libUE4.so' -o libUE4.so
+          curl -L --fail --retry 3 'https://github.com/heinhtet90120-sys/touchline-research-files-/releases/download/Assets/libpython3.12.so' -o libpython3.12.so
+          curl -L --fail --retry 3 'https://github.com/heinhtet90120-sys/touchline-research-files-/releases/download/Assets/libcrypto_python.so' -o libcrypto_python.so
+          curl -L --fail --retry 3 'https://github.com/heinhtet90120-sys/touchline-research-files-/releases/download/Assets/libsqlite3_python.so' -o libsqlite3_python.so
+          sha256sum *.so > ../report/sha256.txt
+          for f in *.so; do
+            {
+              echo "===== $f ====="
+              file "$f"
+              readelf -h "$f" 2>&1 || true
+              readelf -d "$f" 2>&1 || true
+              readelf -Ws "$f" 2>&1 | head -n 250 || true
+            } >> ../report/elf-details.txt
+          done
+          strings -a -n 5 libUE4.so | grep -Ei 'ballon.?dor|ballondor|award|trophy|master.?league|iml_market|iml_growth|iml_training|iml_rollover|market.?value|player.?value|season.?award|chaquopy|python' > ../report/native-string-hits.txt || true
+          strings -a -n 5 libpython3.12.so | grep -Ei 'marshal|importlib|zipimport|_protected_runtime|chaquopy|PyImport|PyEval' > ../report/python-runtime-hits.txt || true
+          cd ..
+          {
+            echo "Native library inspection"
+            echo "Files:"
+            ls -lh work/*.so
+            echo "Hit counts:"
+            wc -l report/*hits.txt
+          } > report/summary.txt
+      - name: Upload native library report
+        uses: actions/upload-artifact@v4
+        with:
+          name: master-league-native-library-report
+          path: report/
+          retention-days: 30
