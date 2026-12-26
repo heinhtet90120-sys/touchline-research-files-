@@ -36,8 +36,9 @@ jobs:
               readelf -Ws "$f" 2>&1 | head -n 250 || true
             } >> ../report/elf-details.txt
           done
-          strings -a -n 5 libUE4.so | grep -Ei 'ballon.?dor|ballondor|award|trophy|master.?league|iml_market|iml_growth|iml_training|iml_rollover|market.?value|player.?value|season.?award|chaquopy|python' > ../report/native-string-hits.txt || true
-          strings -a -n 5 libpython3.12.so | grep -Ei 'marshal|importlib|zipimport|_protected_runtime|chaquopy|PyImport|PyEval' > ../report/python-runtime-hits.txt || true
+          strings -a -t x -n 5 libUE4.so | grep -Ei 'ballon.?dor|ballondor|award|trophy|master.?league|iml_market|iml_growth|iml_training|iml_rollover|market.?value|player.?value|season.?award|chaquopy|python' > ../report/native-string-hits.txt || true
+          nm -D -C libUE4.so 2>/dev/null | grep -Ei 'market|player.?value|master.?league|award|trophy|season|training|growth|rollover' > ../report/native-symbol-hits.txt || true
+          strings -a -t x -n 5 libpython3.12.so | grep -Ei 'marshal|importlib|zipimport|_protected_runtime|chaquopy|PyImport|PyEval' > ../report/python-runtime-hits.txt || true
           cd ..
           {
             echo "Native library inspection"
