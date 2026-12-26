@@ -17,8 +17,6 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Download APK and inventory package
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
