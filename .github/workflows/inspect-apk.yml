@@ -1,0 +1,71 @@
+name: Static inspect eFootball APK for Master League hooks
+
+on:
+  push:
+    branches:
+      - inspect-release-asset
+    paths:
+      - .github/workflows/inspect-apk.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Download APK and inventory package
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/octet-stream" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/heinhtet90120-sys/touchline-research-files-/releases/assets/925963889" \
+            -o game.apk
+          python - <<'PY'
+          import zipfile, os, hashlib, re
+          apk="game.apk"
+          h=hashlib.sha256()
+          with open(apk,"rb") as f:
+              for b in iter(lambda:f.read(4*1024*1024),b""): h.update(b)
+          print("APK_BYTES",os.path.getsize(apk))
+          print("APK_SHA256",h.hexdigest())
+          terms=re.compile(rb"ballon.?dor|ballondor|award|trophy|master.?league|iml_market|iml_growth|iml_training|iml_rollover|chaquopy|python|market.?value|player.?value|season.?award",re.I)
+          os.makedirs("report",exist_ok=True)
+          with zipfile.ZipFile(apk) as z, open("report/apk-inventory.tsv","w") as inv, open("report/keyword-hits.txt","w") as hits:
+              infos=z.infolist()
+              inv.write("path\tuncompressed_bytes\tcompressed_bytes\n")
+              for x in infos: inv.write(f"{x.filename}\t{x.file_size}\t{x.compress_size}\n")
+              print("APK_ENTRIES",len(infos))
+              candidates=[x for x in infos if not x.is_dir() and (x.filename.lower().endswith((".dex",".so",".json",".ini",".pak",".ucas",".utoc",".dat")) or "asset" in x.filename.lower())]
+              print("SCAN_CANDIDATES",len(candidates))
+              for x in candidates:
+                  if x.file_size>700*1024*1024: continue
+                  try:
+                      with z.open(x) as f:
+                          tail=b""
+                          offset=0
+                          while True:
+                              chunk=f.read(4*1024*1024)
+                              if not chunk: break
+                              data=tail+chunk
+                              for m in terms.finditer(data):
+                                  lo=max(0,m.start()-100); hi=min(len(data),m.end()+160)
+                                  excerpt=data[lo:hi].decode("utf-8","replace").replace("\\n"," ")
+                                  hits.write(f"{x.filename}\t{offset+max(0,m.start()-100)}\t{excerpt}\n")
+                              tail=data[-256:]
+                              offset+=len(chunk)
+                  except Exception as e: hits.write(f"SCAN_ERROR\t{x.filename}\t{e}\n")
+          PY
+      - name: Upload compact APK inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-master-league-static-report
+          path: report/
+          retention-days: 14
